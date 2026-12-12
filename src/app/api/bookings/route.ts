@@ -29,7 +29,8 @@ export const POST = endpoint(async request => {
   const amounts = quote(caregiver.pricePerHour, startAt, endAt, Number.isFinite(commission) ? commission : 15);
   const booking = await db.$transaction(async tx => {
     // Shared lock serializes paid bookings and accepted swaps for this caregiver.
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${caregiver.id}))`;
+    // ::text is required — Prisma cannot deserialize the void result of the lock function.
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${caregiver.id}))::text`;
     const swap = await tx.swapRequest.findFirst({ where: { caregiverId: caregiver.id, status: { in: ['ACCEPTED','IN_PROGRESS','AWAITING_CONFIRMATION'] }, startAt: { lt: endAt }, endAt: { gt: startAt } } });
     if (swap) throw new ApiError(409, 'Opiekun ma już zaplanowaną wymianę w tym terminie.');
     return tx.booking.create({ data: { ownerId: user.id, dogId: dog.id, caregiverId: caregiver.id, service: data.service, startAt, endAt, ...amounts }, include });

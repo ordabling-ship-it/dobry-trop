@@ -16,7 +16,8 @@ export async function PATCH(request: Request, { params }: Ctx) {
       if (action === 'accept' && existing.status === 'REQUESTED' && provider) {
         // Serialize the wallet and caregiver calendar, including paid bookings.
         await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${existing.requesterId} FOR UPDATE`;
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${existing.caregiverId}))`;
+        // ::text is required — Prisma cannot deserialize the void result of the lock function.
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${existing.caregiverId}))::text`;
         const busy = await tx.booking.findFirst({ where: { caregiverId: existing.caregiverId, status: { in: ['REQUESTED','ACCEPTED','CONFIRMED','IN_PROGRESS'] }, startAt: { lt: existing.endAt }, endAt: { gt: existing.startAt } } });
         if (busy) throw new ApiError(409, 'Opiekun ma już rezerwację w tym terminie.');
         const [{ balance }] = await tx.$queryRaw<[{balance: number}]>`SELECT COALESCE(SUM(amount),0)::int AS balance FROM "PointTransaction" WHERE "userId" = ${existing.requesterId}`;
