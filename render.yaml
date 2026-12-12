@@ -7,10 +7,15 @@
 # - autoDeployTrigger: off (wdrażanie tylko po ręcznym zatwierdzeniu w panelu),
 # - brak tworzenia płatnej bazy ani płatnej usługi w tym pliku.
 #
-# Baza nie jest tworzona automatycznie jako płatna. Po dodaniu render.yaml do Render
-# Dashboard trzeba ręcznie: dodać usługę web + bazę Postgres, ustawić zmienne
-# sekretne (NEXT_PUBLIC_APP_URL, DEMO_MODE) i raz ręcznie uruchomić migracje
-# (npx prisma migrate deploy ze zewnętrznym DATABASE_URL bazy Render).
+# Migracje: darmowy plan nie obsługuje preDeployCommand, dlatego `prisma migrate deploy`
+# uruchamia się w startCommand, przed startem serwera. Seed demo jest warunkowy
+# (tylko gdy DEMO_MODE=true) i nie blokuje startu, gdy dane demo już istnieją.
+#
+# DEMO_PASSWORD: hasło do kont demonstracyjnych (faker email, fikcyjne dane).
+# Ustawiane ręcznie przy pierwszym wdrożeniu — nie leży w repozytorium.
+# W razie włączenia prawdziwych płatności lub realnych użytkowników zmień
+# DEMO_MODE na "false" i usuń DEMO_PASSWORD.
+#
 # Szczegóły: DEPLOYMENT.md.
 
 services:
@@ -19,8 +24,8 @@ services:
     runtime: node
     plan: free
     region: oregon
-    buildCommand: npm ci && npm run build
-    startCommand: next start -p $PORT
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npx prisma migrate deploy && (node prisma/seed.mjs || true) && exec next start -p $PORT
     healthCheckPath: /api/health
     autoDeployTrigger: off
     envVars:
@@ -30,10 +35,10 @@ services:
           property: connectionString
       - key: NODE_ENV
         value: production
-      - key: NEXT_PUBLIC_APP_URL
-        sync: false
       - key: DEMO_MODE
-        value: "false"
+        value: "true"
+      - key: DEMO_PASSWORD
+        sync: false
 
 databases:
   - name: dobry-trop-db

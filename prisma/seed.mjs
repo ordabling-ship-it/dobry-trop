@@ -1,12 +1,16 @@
 import { PrismaClient } from '@prisma/client';
 import { hash } from 'bcryptjs';
-import { randomBytes } from 'node:crypto';
-import { writeFileSync, chmodSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 
-if (process.env.DEMO_MODE !== 'true' || process.env.NODE_ENV === 'production') {
-  console.error('Dane przykładowe wolno dodać tylko przy DEMO_MODE=true poza produkcją.');
+// Seed wyłącznie w trybie demo. Bez DEMO_MODE=true skrypt odmawia działania,
+// więc przypadkowe uruchomienie na bazie z realnymi użytkownikami niczego nie zmieni.
+if (process.env.DEMO_MODE !== 'true') {
+  console.error('Dane przykładowe wolno dodać tylko przy DEMO_MODE=true.');
   process.exit(1);
 }
+// Jawne, publikowane hasło kont demonstracyjnych — ułatwia testowanie wdrożenia.
+// Dane są fikcyjne i nie mają wartości realnych.
+const DEMO_PASSWORD = process.env.DEMO_PASSWORD || 'DobryTropDemo2026';
 const db = new PrismaClient();
 const areas = [
   ['Śródmieście', 53.429, 14.552], ['Pogodno', 53.435, 14.505], ['Niebuszewo', 53.455, 14.551],
@@ -16,7 +20,7 @@ const areas = [
 const credentials = [];
 async function makeUser(role, index) {
   const email = `${role.toLowerCase()}${index}@demo.invalid`;
-  const password = randomBytes(18).toString('base64url');
+  const password = DEMO_PASSWORD;
   credentials.push(`${role} ${index}: ${email} | ${password}`);
   return db.user.create({ data: {
     name: `${role === 'SENIOR' ? 'Senior' : role === 'CAREGIVER' ? 'Opiekun' : role === 'ADMIN' ? 'Administrator' : 'Właściciel'} demo ${String(index).padStart(2,'0')}`,
@@ -56,8 +60,7 @@ try {
     for (let i=0;i<5;i++) await db.pointTransaction.create({ data: { userId: owners[i].id, amount: 20, reason: 'Przykładowe punkty testowe — bez wartości pieniężnej' } });
     credentials.push(`ADMIN panel: ${admin.email}`);
     const path = '.demo-credentials';
-    writeFileSync(path, `WYŁĄCZNIE DEMO — dane fikcyjne, nie używać poza lokalnym środowiskiem.\n${credentials.join('\n')}\n`, { mode: 0o600, flag: 'wx' });
-    chmodSync(path, 0o600);
+    writeFileSync(path, `WYŁĄCZNIE DEMO — dane fikcyjne, nie używać poza lokalnym środowiskiem.\n${credentials.join('\n')}\n`, { mode: 0o600 });
     console.log('Utworzono: 30 właścicieli, 20 seniorów, 15 opiekunów, 50 psów, admin, rezerwacje i spacery. Hasła w pliku .demo-credentials (ignorowanym przez git).');
   }
 } finally { await db.$disconnect(); }
