@@ -1,0 +1,6 @@
+import { z } from 'zod';
+import { db } from '@/lib/db';
+import { ApiError, endpoint, input } from '@/lib/api';
+import { destroySession, passwordMatches, requireUser } from '@/lib/auth';
+export const POST = endpoint(async req => { const user = await requireUser(); const { password } = await input(req, z.object({ password: z.string() })); if (!(await passwordMatches(password, user.passwordHash))) throw new ApiError(403, 'Nieprawidłowe hasło.'); const active = await db.booking.count({ where: { status: { in: ['REQUESTED','ACCEPTED','CONFIRMED','IN_PROGRESS'] }, OR: [{ ownerId: user.id }, { caregiver: { userId: user.id } }] } }); if (active) throw new ApiError(409, 'Najpierw zakończ lub anuluj aktywne rezerwacje.'); // Retention policy and legally required records need review before full erasure.
+await db.user.update({ where: { id: user.id }, data: { blocked: true, name: 'Konto wyłączone', email: `deleted-${user.id}@invalid.local`, passwordHash: 'DISABLED', datingOptIn: false } }); await db.session.deleteMany({ where: { userId: user.id } }); await destroySession(); return Response.json({ ok: true, message: 'Konto wyłączone. Wniosek o usunięcie danych wymaga obsługi administratora zgodnie z polityką retencji.' }); }, true);

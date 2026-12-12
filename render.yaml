@@ -1,0 +1,44 @@
+# render.yaml — Dobry Trop (Render Blueprint)
+#
+# Konfiguracja uruchomienia ręcznego, bez zobowiązań płatnych:
+# - usługa webowa Next.js na darmowym planie free (0.5 CPU / 512 MB RAM),
+# - baza Render Postgres na darmowym planie free (256 MB RAM, 1 GB, wygasa po 30 dniach),
+# - previews wyłączone (brak nieplanowanych zasobów),
+# - autoDeployTrigger: off (wdrażanie tylko po ręcznym zatwierdzeniu w panelu),
+# - brak tworzenia płatnej bazy ani płatnej usługi w tym pliku.
+#
+# Baza nie jest tworzona automatycznie jako płatna. Po dodaniu render.yaml do Render
+# Dashboard trzeba ręcznie: dodać usługę web + bazę Postgres, ustawić zmienne
+# sekretne (NEXT_PUBLIC_APP_URL, DEMO_MODE) i raz ręcznie uruchomić migracje
+# (npx prisma migrate deploy ze zewnętrznym DATABASE_URL bazy Render).
+# Szczegóły: DEPLOYMENT.md.
+
+services:
+  - type: web
+    name: dobry-trop
+    runtime: node
+    plan: free
+    region: oregon
+    buildCommand: npm ci && npm run build
+    startCommand: next start -p $PORT
+    healthCheckPath: /api/health
+    autoDeployTrigger: off
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: dobry-trop-db
+          property: connectionString
+      - key: NODE_ENV
+        value: production
+      - key: NEXT_PUBLIC_APP_URL
+        sync: false
+      - key: DEMO_MODE
+        value: "false"
+
+databases:
+  - name: dobry-trop-db
+    plan: free
+    region: oregon
+
+previews:
+  generation: off

@@ -1,0 +1,6 @@
+import { z } from 'zod';
+import { db } from '@/lib/db';
+import { ApiError, endpoint, input } from '@/lib/api';
+import { requireUser } from '@/lib/auth';
+export const GET = endpoint(async () => { await requireUser(['ADMIN']); const users = await db.user.findMany({ select: { id: true, name: true, email: true, role: true, area: true, blocked: true, createdAt: true, emailVerifiedAt: true, identityVerifiedAt: true }, orderBy: { createdAt: 'desc' }, take: 100 }); return Response.json({ users }, { headers: { 'Cache-Control': 'private, no-store' } }); });
+export const PATCH = endpoint(async req => { const admin = await requireUser(['ADMIN']); const { id, blocked } = await input(req, z.object({ id: z.string(), blocked: z.boolean() })); if (admin.id === id) throw new ApiError(400, 'Nie można zablokować własnego konta.'); const target = await db.user.findUnique({ where: { id } }); if (!target || target.role === 'ADMIN') throw new ApiError(403, 'Nie można zmienić tego konta.'); await db.$transaction([db.user.update({ where: { id }, data: { blocked } }), db.auditLog.create({ data: { actorId: admin.id, action: blocked ? 'USER_BLOCKED' : 'USER_UNBLOCKED', target: id } })]); return Response.json({ ok: true }); }, true);

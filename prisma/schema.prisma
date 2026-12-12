@@ -1,0 +1,373 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  SENIOR
+  CAREGIVER
+  SHELTER
+  ADMIN
+}
+
+enum DogSize {
+  SMALL
+  MEDIUM
+  LARGE
+}
+
+enum BookingStatus {
+  REQUESTED
+  ACCEPTED
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  DISPUTED
+}
+
+enum SwapStatus {
+  REQUESTED
+  ACCEPTED
+  IN_PROGRESS
+  AWAITING_CONFIRMATION
+  COMPLETED
+  CANCELLED
+  DISPUTED
+}
+
+model User {
+  id                String @id @default(cuid())
+  email             String @unique
+  name              String
+  passwordHash      String
+  role              Role @default(OWNER)
+  area              String @default("Szczecin")
+  emailVerifiedAt   DateTime?
+  identityVerifiedAt DateTime?
+  datingOptIn       Boolean @default(false)
+  dateOfBirth       DateTime?
+  blocked           Boolean @default(false)
+  createdAt         DateTime @default(now())
+  sessions          Session[]
+  verifications     EmailVerification[]
+  dogs              Dog[]
+  caregiver         Caregiver?
+  bookings          Booking[] @relation("OwnerBookings")
+  messages          Message[]
+  swapsRequested    SwapRequest[] @relation("SwapRequester")
+  swapsAccepted     SwapRequest[] @relation("SwapProvider")
+  transactions      PointTransaction[]
+  walks             Walk[]
+  walkMemberships   WalkMember[]
+  reportsFiled      Report[] @relation("ReportAuthor")
+  reportsReceived   Report[] @relation("ReportedUser")
+  reviews           Review[] @relation("ReviewAuthor")
+  reviewsReceived   Review[] @relation("ReviewRecipient")
+  auditEntries      AuditLog[]
+  shelter           Shelter?
+  volunteerRecords  VolunteerRecord[]
+  blocksInitiated   UserBlock[] @relation("BlockingUser")
+  blocksReceived    UserBlock[] @relation("BlockedUser")
+  likesInitiated    UserLike[] @relation("LikingUser")
+  likesReceived     UserLike[] @relation("LikedUser")
+  posts             Post[]
+  comments          Comment[]
+}
+
+model Session {
+  id        String @id @default(cuid())
+  userId    String
+  tokenHash String @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId])
+}
+
+model EmailVerification {
+  id        String @id @default(cuid())
+  userId    String
+  tokenHash String @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Dog {
+  id                String @id @default(cuid())
+  ownerId           String
+  name              String
+  breed             String?
+  age               Int?
+  weight            Float?
+  size              DogSize
+  temperament       String @default("Spokojny")
+  sex               String?
+  childrenFriendly  Boolean?
+  dogsFriendly      Boolean?
+  catsFriendly      Boolean?
+  activityLevel     String?
+  notes             String?
+  // Medical information is only queried in a separate authorized endpoint.
+  vaccinations      String?
+  conditions        String?
+  allergies         String?
+  feedingSchedule   String?
+  specialNeeds      String?
+  emergencyContact  String?
+  veterinarian      String?
+  createdAt         DateTime @default(now())
+  owner             User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  bookings          Booking[]
+  swaps             SwapRequest[]
+  @@index([ownerId])
+}
+
+model Caregiver {
+  id              String @id @default(cuid())
+  userId          String @unique
+  description     String
+  services        String[]
+  pricePerHour    Int @default(3500) // PLN grosze
+  sizes           DogSize[]
+  housing         String?
+  otherPets       String?
+  latitude        Float?
+  longitude       Float?
+  available       Boolean @default(true)
+  // Only awarded after a real-world verification, never from a seed.
+  verifiedAt      DateTime?
+  createdAt       DateTime @default(now())
+  user            User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookings        Booking[]
+  swaps           SwapRequest[]
+  @@index([available])
+}
+
+model Booking {
+  id             String @id @default(cuid())
+  ownerId        String
+  caregiverId    String
+  dogId          String
+  service        String
+  startAt        DateTime
+  endAt          DateTime
+  totalGrosze    Int
+  platformGrosze Int
+  currency       String @default("PLN")
+  status         BookingStatus @default(REQUESTED)
+  paymentStatus  String @default("DISABLED")
+  cancelledAt    DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  owner          User @relation("OwnerBookings", fields: [ownerId], references: [id])
+  caregiver      Caregiver @relation(fields: [caregiverId], references: [id])
+  dog            Dog @relation(fields: [dogId], references: [id])
+  messages       Message[]
+  reviews        Review[]
+  @@index([caregiverId, startAt, endAt, status])
+  @@index([ownerId, createdAt])
+}
+
+model Message {
+  id        String @id @default(cuid())
+  bookingId String
+  authorId  String
+  body      String @db.VarChar(2000)
+  createdAt DateTime @default(now())
+  booking   Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  author    User @relation(fields: [authorId], references: [id])
+  @@index([bookingId, createdAt])
+}
+
+model Review {
+  id          String @id @default(cuid())
+  bookingId   String
+  authorId    String
+  recipientId String
+  rating      Int
+  body        String @db.VarChar(1000)
+  createdAt   DateTime @default(now())
+  booking     Booking @relation(fields: [bookingId], references: [id])
+  author      User @relation("ReviewAuthor", fields: [authorId], references: [id])
+  recipient   User @relation("ReviewRecipient", fields: [recipientId], references: [id])
+  @@unique([bookingId, authorId])
+}
+
+model SwapRequest {
+  id                  String @id @default(cuid())
+  requesterId         String
+  providerId          String
+  caregiverId         String
+  dogId               String
+  startAt             DateTime
+  endAt               DateTime
+  points              Int
+  status              SwapStatus @default(REQUESTED)
+  providerConfirmedAt DateTime?
+  requesterConfirmedAt DateTime?
+  createdAt           DateTime @default(now())
+  requester           User @relation("SwapRequester", fields: [requesterId], references: [id])
+  provider            User @relation("SwapProvider", fields: [providerId], references: [id])
+  caregiver           Caregiver @relation(fields: [caregiverId], references: [id])
+  dog                 Dog @relation(fields: [dogId], references: [id])
+  transactions        PointTransaction[]
+  @@index([providerId, startAt, endAt])
+}
+
+model PointTransaction {
+  id        String @id @default(cuid())
+  userId    String
+  swapId    String?
+  amount    Int
+  reason    String
+  createdAt DateTime @default(now())
+  user      User @relation(fields: [userId], references: [id])
+  swap      SwapRequest? @relation(fields: [swapId], references: [id])
+  @@unique([userId, swapId, reason])
+  @@index([userId])
+}
+
+model Walk {
+  id          String @id @default(cuid())
+  organizerId String
+  title       String
+  area        String
+  description String?
+  startAt     DateTime
+  latitude    Float?
+  longitude   Float?
+  recurring   String?
+  createdAt   DateTime @default(now())
+  organizer   User @relation(fields: [organizerId], references: [id])
+  members     WalkMember[]
+}
+
+model WalkMember {
+  walkId String
+  userId String
+  walk   Walk @relation(fields: [walkId], references: [id], onDelete: Cascade)
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([walkId, userId])
+}
+
+model Shelter {
+  id         String @id @default(cuid())
+  userId     String @unique
+  name       String
+  description String
+  verifiedAt DateTime?
+  area       String
+  user       User @relation(fields: [userId], references: [id])
+  opportunities Opportunity[]
+}
+
+model Opportunity {
+  id          String @id @default(cuid())
+  shelterId   String
+  type        String
+  title       String
+  description String
+  area        String
+  createdAt   DateTime @default(now())
+  shelter     Shelter @relation(fields: [shelterId], references: [id])
+  records     VolunteerRecord[]
+}
+
+model VolunteerRecord {
+  id            String @id @default(cuid())
+  opportunityId String
+  userId        String
+  hours         Float @default(0)
+  status        String @default("APPLIED")
+  opportunity   Opportunity @relation(fields: [opportunityId], references: [id])
+  user          User @relation(fields: [userId], references: [id])
+  @@unique([opportunityId, userId])
+}
+
+model Report {
+  id          String @id @default(cuid())
+  reporterId  String
+  reportedId  String?
+  bookingId   String?
+  reason      String @db.VarChar(1500)
+  status      String @default("OPEN")
+  createdAt   DateTime @default(now())
+  reporter    User @relation("ReportAuthor", fields: [reporterId], references: [id])
+  reported    User? @relation("ReportedUser", fields: [reportedId], references: [id])
+  @@index([status, createdAt])
+}
+
+model UserBlock {
+  blockerId String
+  blockedId String
+  createdAt DateTime @default(now())
+  blocker User @relation("BlockingUser", fields: [blockerId], references: [id])
+  blocked User @relation("BlockedUser", fields: [blockedId], references: [id])
+  @@id([blockerId, blockedId])
+}
+
+model UserLike {
+  likerId String
+  likedId String
+  createdAt DateTime @default(now())
+  liker User @relation("LikingUser", fields: [likerId], references: [id])
+  liked User @relation("LikedUser", fields: [likedId], references: [id])
+  @@id([likerId, likedId])
+}
+
+model Post {
+  id        String @id @default(cuid())
+  authorId  String
+  body      String @db.VarChar(2000)
+  createdAt DateTime @default(now())
+  author    User @relation(fields: [authorId], references: [id])
+  comments  Comment[]
+}
+
+model Comment {
+  id        String @id @default(cuid())
+  authorId  String
+  postId    String
+  body      String @db.VarChar(1000)
+  createdAt DateTime @default(now())
+  author    User @relation(fields: [authorId], references: [id])
+  post      Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+}
+
+model Setting {
+  key       String @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
+model AuditLog {
+  id        String @id @default(cuid())
+  actorId   String
+  action    String
+  target    String
+  details   String?
+  createdAt DateTime @default(now())
+  actor     User @relation(fields: [actorId], references: [id])
+  @@index([createdAt])
+}
+
+model ContactMessage {
+  id        String @id @default(cuid())
+  email     String
+  name      String
+  message   String @db.VarChar(2000)
+  createdAt DateTime @default(now())
+}
+
+model RateLimit {
+  key       String @id
+  count     Int @default(0)
+  resetAt   DateTime
+}

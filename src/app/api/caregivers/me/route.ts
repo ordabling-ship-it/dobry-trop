@@ -1,0 +1,6 @@
+import { z } from 'zod';
+import { db } from '@/lib/db';
+import { ApiError, endpoint, input } from '@/lib/api';
+import { requireUser } from '@/lib/auth';
+export const GET = endpoint(async () => { const user = await requireUser(['SENIOR','CAREGIVER']); const caregiver = await db.caregiver.findUnique({ where: { userId: user.id } }); return Response.json({ caregiver }); });
+export const PATCH = endpoint(async req => { const user = await requireUser(['SENIOR','CAREGIVER']); const data = await input(req, z.object({ description: z.string().trim().min(10).max(1500).optional(), services: z.array(z.enum(['SPACER','GODZINOWA','CALODNIOWA','NOCNA','WIZYTA','URLOP','KARMIENIE'])).min(1).max(7).optional(), sizes: z.array(z.enum(['SMALL','MEDIUM','LARGE'])).min(1).max(3).optional(), pricePerHour: z.number().int().min(0).max(100000).optional(), housing: z.string().max(250).optional(), otherPets: z.string().max(250).optional(), available: z.boolean().optional() })); const existing = await db.caregiver.findUnique({ where: { userId: user.id } }); if (!existing) throw new ApiError(404, 'Nie znaleziono profilu.'); const caregiver = await db.caregiver.update({ where: { userId: user.id }, data }); return Response.json({ caregiver }); }, true);

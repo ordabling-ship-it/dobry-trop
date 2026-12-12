@@ -1,0 +1,3 @@
+import { db } from '@/lib/db';
+import { endpoint } from '@/lib/api';
+export const GET = endpoint(async () => { const [organizations, opportunities] = await Promise.all([db.shelter.findMany({ where: { verifiedAt: { not: null } }, select: { id: true, name: true, description: true, area: true } }), db.opportunity.findMany({ where: { shelter: { verifiedAt: { not: null } } }, include: { shelter: { select: { name: true, area: true } } }, take: 50 })]); return Response.json({ organizations, opportunities, note: 'Tylko organizacje po faktycznej weryfikacji. Przykładowe dane nie są partnerstwami.' }); });

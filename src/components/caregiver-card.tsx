@@ -1,0 +1,7 @@
+import Link from "next/link";
+import { ArrowUpRight, BadgeCheck, MapPin, Star } from "lucide-react";
+import { formatMoney, serviceLabel, type Caregiver } from "./api";
+
+export function CaregiverCard({ caregiver }: { caregiver: Caregiver }) {
+  return <article className="caregiver-card"><div className="caregiver-head"><span className="avatar" aria-hidden="true">{caregiver.name.charAt(0).toUpperCase()}</span><div><h2>{caregiver.name}</h2><p><MapPin size={14} aria-hidden="true" />{caregiver.area || "Szczecin"}</p></div></div><div className="caregiver-details">{caregiver.verified && <span className="verified"><BadgeCheck size={15} aria-hidden="true" /> Zweryfikowany opiekun</span>}{(caregiver.rating ?? 0) > 0 && <span><Star size={15} className="rating-star" aria-hidden="true" /> {caregiver.rating?.toFixed(1)}</span>}{typeof caregiver.matchScore === "number" && <span className="pill">Dopasowanie {caregiver.matchScore}%</span>}</div><p className="caregiver-description">{caregiver.description}</p><div className="tag-list">{caregiver.services.slice(0, 3).map((service) => <span className="pill pill-neutral" key={service}>{serviceLabel(service)}</span>)}</div>{(caregiver.reasons?.length ?? 0) > 0 && <p className="match-reasons">{caregiver.reasons?.slice(0, 2).join(" · ")}</p>}<div className="caregiver-bottom"><strong>{formatMoney(caregiver.pricePerHour / 100)} <small>/ godz.</small></strong><Link href={`/opiekunowie/${encodeURIComponent(caregiver.id)}`} className="text-link">Zobacz profil <ArrowUpRight size={17} aria-hidden="true" /></Link></div></article>;
+}

@@ -1,0 +1,16 @@
+node_modules
+.next
+.env
+.env.local
+.env.*.local
+npm-debug.log*
+.git
+.gitignore
+README.md
+Dockerfile
+.dockerignore
+*.md
+coverage
+.vercel
+pnpm-lock.yaml
+yarn.lock
