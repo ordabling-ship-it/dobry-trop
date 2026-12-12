@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { db } from '@/lib/db';
 import { digest, passwordHash, publicUser, token } from '@/lib/auth';
+import { sendVerificationEmail, verificationLink } from '@/lib/email';
 import { endpoint, input, limit } from '@/lib/api';
 
 const schema = z.object({
@@ -13,12 +14,16 @@ const schema = z.object({
 });
 
 export const POST = endpoint(async (request) => {
-  await limit(`register:${request.headers.get('x-real-ip') ?? 'unknown'}`, process.env.DEMO_MODE === 'true' ? 100 : 5, 3600);
+  const demo = process.env.DEMO_MODE === 'true' && process.env.NODE_ENV !== 'production';
+  await limit(`register:${request.headers.get('x-real-ip') ?? 'unknown'}`, demo ? 100 : 5, 3600);
   const data = await input(request, schema);
   const birth = data.dateOfBirth ? new Date(`${data.dateOfBirth}T12:00:00Z`) : null;
   const adult = birth && new Date().getTime() - birth.getTime() >= 18 * 365.2425 * 86400_000;
   if (data.datingOptIn && !adult) return Response.json({ error: 'Funkcja relacji wymaga potwierdzenia pełnoletności.' }, { status: 400 });
   const secret = token();
+  const link = demo ? null : verificationLink(secret);
+  if (!demo && !link) return Response.json({ error: 'Rejestracja jest tymczasowo niedostępna. Spróbuj ponownie później.' }, { status: 503 });
+
   const user = await db.user.create({ data: {
     name: data.name, email: data.email, passwordHash: await passwordHash(data.password), role: data.role,
     datingOptIn: data.datingOptIn, dateOfBirth: birth || null,
@@ -28,7 +33,14 @@ export const POST = endpoint(async (request) => {
     } } : undefined,
     verifications: { create: { tokenHash: digest(secret), expiresAt: new Date(Date.now() + 86400_000) } },
   } });
-  // Without a configured mail provider sign-ups must not silently become active.
-  const demo = process.env.DEMO_MODE === 'true' && process.env.NODE_ENV !== 'production';
-  return Response.json({ ok: true, user: publicUser(user), ...(demo ? { verificationUrl: `/api/auth/verify?token=${secret}` } : {}), message: demo ? 'Link testowy w odpowiedzi. Konto pozostaje niezweryfikowane do otwarcia linku.' : 'Konto utworzone. Dostarczanie wiadomości wymaga konfiguracji; nie można się jeszcze zalogować.' }, { status: 201 });
+
+  if (link) {
+    try {
+      await sendVerificationEmail(user.email, link);
+    } catch (error) {
+      console.error('Could not send verification email:', error);
+      return Response.json({ ok: true, user: publicUser(user), delivered: false, message: 'Konto utworzono, ale nie udało się wysłać wiadomości. Spróbuj ponownie wysłać link z formularza logowania.' }, { status: 201 });
+    }
+  }
+  return Response.json({ ok: true, user: publicUser(user), delivered: Boolean(link), ...(demo ? { verificationUrl: `/api/auth/verify?token=${secret}` } : {}), message: link ? 'Konto utworzono. Wysłaliśmy link potwierdzający na podany adres e-mail.' : 'Konto utworzono. Potwierdź adres e-mail linkiem testowym.' }, { status: 201 });
 }, true);
