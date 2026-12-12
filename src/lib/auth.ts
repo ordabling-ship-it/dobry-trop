@@ -22,7 +22,7 @@ export async function sessionUser() {
   const value = (await cookies()).get(COOKIE)?.value;
   if (!value) return null;
   const session = await db.session.findUnique({ where: { tokenHash: digest(value) }, include: { user: true } });
-  if (!session || session.expiresAt < new Date() || session.user.blocked) return null;
+  if (!session || session.expiresAt < new Date() || session.user.blocked || (process.env.NODE_ENV === 'production' && session.user.email.endsWith('@demo.invalid'))) return null;
   return session.user;
 }
 

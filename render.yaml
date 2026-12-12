@@ -39,6 +39,12 @@ services:
         value: "true"
       - key: DEMO_PASSWORD
         sync: false
+      - key: APP_URL
+        value: https://dobry-trop.onrender.com
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
 
 databases:
   - name: dobry-trop-db
